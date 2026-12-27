@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>פקח-ווייז — דיווחי פקחי אוטובוסים לפי קווים</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --surface: #131a26;
+      --surface-2: #1b2434;
+      --text: #f3f6fb;
+      --muted: #9aa7bd;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --danger: #ef4444;
+      --success: #22c55e;
+      --border: rgba(255, 255, 255, 0.09);
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 96px;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 15, 23, 0.92);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 16px;
+    }
+
+    .header-top {
+      max-width: 820px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.78rem;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #f59e0b;
+    }
+    .dot.live { background: var(--success); }
+
+    main {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 16px;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    input, select, textarea {
+      width: 100%;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 11px 13px;
+      font-size: 0.95rem;
+      outline: none;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--accent);
+    }
+
+    button {
+      cursor: pointer;
+      border: none;
+      border-radius: var(--radius);
+      padding: 11px 14px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      color: var(--text);
+      background: var(--surface-2);
+      transition: transform 0.06s ease, background 0.15s ease;
+    }
+
+    button:active { transform: scale(0.98); }
+    button.primary { background: var(--accent); }
+    button.primary:hover { background: var(--accent-hover); }
+    button.success { background: rgba(34, 197, 94, 0.18); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.35); }
+    button.danger { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); }
+
+    .filters {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+
+    .tab {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 8px 13px;
+      font-size: 0.88rem;
+    }
+
+    .tab.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: transparent;
+    }
+
+    .nearby-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+      margin-bottom: 14px;
+      display: none;
+    }
+
+    .nearby-box.open { display: block; }
+
+    .nearby-chips {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
+
+    .chip {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 0.85rem;
+    }
+
+    .feed {
+      display: grid;
+      gap: 12px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .line-badge {
+      font-size: 1.15rem;
+      font-weight: 800;
+      padding: 4px 12px;
+      border-radius: 10px;
+      background: rgba(59, 130, 246, 0.18);
+      color: #93c5fd;
+    }
+
+    .status-tag {
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+
+    .status-active {
+      background: rgba(239, 68, 68, 0.18);
+      color: #fca5a5;
+    }
+
+    .status-left {
+      background: rgba(34, 197, 94, 0.16);
+      color: #86efac;
+    }
+
+    .meta {
+      color: var(--muted);
+      font-size: 0.85rem;
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .empty {
+      text-align: center;
+      padding: 42px 20px;
+      background: var(--surface);
+      border: 1px dashed var(--border);
+      border-radius: var(--radius);
+      color: var(--muted);
+    }
+
+    .fab {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 30;
+      padding: 14px 24px;
+      border-radius: 999px;
+      font-size: 1rem;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 40;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      width: 100%;
+      max-width: 460px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 18px;
+      display: grid;
+      gap: 12px;
+    }
+
+    .modal-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 84px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #111827;
+      color: #fff;
+      border: 1px solid var(--border);
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 0.88rem;
+      z-index: 50;
+      display: none;
+    }
+
+    .toast.show { display: block; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-top">
+      <h1>🚌 פקח-ווייז</h1>
+      <div class="status-pill" id="cloudStatus">
+        <span class="dot" id="statusDot"></span>
+        <span id="statusText">מתחבר לענן...</span>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div class="controls">
+      <input id="searchInput" type="search" placeholder="חפש מספר קו או חברה (למשל 480, דן, אגד)..." />
+      <button id="findNearbyBtn" type="button">📍 מצא את הקו שלי</button>
+    </div>
+
+    <div class="nearby-box" id="nearbyBox">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <strong id="nearbyTitle">קווים קרובים למיקום שלך</strong>
+        <button type="button" id="closeNearbyBtn" style="padding:5px 10px;font-size:0.8rem;">סגור</button>
+      </div>
+      <div class="nearby-chips" id="nearbyChips"></div>
+    </div>
+
+    <div class="filters">
+      <button class="tab active" data-tab="active">פקח על הקו עכשיו</button>
+      <button class="tab" data-tab="left">ירדו לאחרונה</button>
+      <button class="tab" data-tab="all">הכל</button>
+      <select id="operatorFilter" style="width:auto;padding:8px 12px;font-size:0.88rem;">
+        <option value="">כל החברות</option>
+        <option value="אגד">אגד</option>
+        <option value="דן">דן</option>
+        <option value="מטרופולין">מטרופולין</option>
+        <option value="קווים">קווים</option>
+        <option value="אפיקים">אפיקים</option>
+        <option value="אלקטרה אפיקים">אלקטרה אפיקים</option>
+        <option value="סופרבוס">סופרבוס</option>
+      </select>
+    </div>
+
+    <div class="feed" id="feed"></div>
+  </main>
+
+  <button class="primary fab" id="openReportBtn" type="button">🚨 דווח פקח על קו</button>
+
+  <div class="modal-backdrop" id="reportModal">
+    <form class="modal" id="reportForm">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h2 style="margin:0;font-size:1.1rem;">דיווח פקח על קו</h2>
+        <button type="button" id="closeModalBtn" style="padding:6px 10px;">✕</button>
+      </div>
+
+      <div class="modal-row">
+        <input id="lineInput" type="text" placeholder="מספר קו (חובה)" required maxlength="12" />
+        <select id="operatorInput">
+          <option value="">חברה (אופציונלי)</option>
+          <option value="אגד">אגד</option>
+          <option value="דן">דן</option>
+          <option value="מטרופולין">מטרופולין</option>
+          <option value="קווים">קווים</option>
+          <option value="אפיקים">אפיקים</option>
+          <option value="אלקטרה אפיקים">אלקטרה אפיקים</option>
+          <option value="סופרבוס">סופרבוס</option>
+        </select>
+      </div>
+
+      <textarea id="noteInput" rows="2" placeholder="הערה קצרה (למשל: עולים מהדלת הקדמית, תחנה אחרונה...)"></textarea>
+
+      <button type="button" id="modalNearbyBtn">📍 הצע קווים לפי מיקום נוכחי</button>
+      <div class="nearby-chips" id="modalNearbyChips"></div>
+
+      <button class="primary" type="submit">שלח דיווח</button>
+    </form>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const SUPABASE_URL = "https://yklknexxpbpvgzwdsfxc.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_tCmlTfQas1UkYjISq5lVbA_38Z5tYty";
+    const LOCAL_KEY = "pakach_waze_real_v1";
+
+    let supabaseClient = null;
+    let isCloudConnected = false;
+    let reports = [];
+    let currentTab = "active";
+    let userCoords = null;
+
+    const feedEl = document.getElementById("feed");
+    const searchInput = document.getElementById("searchInput");
+    const operatorFilter = document.getElementById("operatorFilter");
+    const statusDot = document.getElementById("statusDot");
+    const statusText = document.getElementById("statusText");
+    const reportModal = document.getElementById("reportModal");
+    const toastEl = document.getElementById("toast");
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => toastEl.classList.remove("show"), 2600);
+    }
+
+    function saveLocal() {
+      localStorage.setItem(LOCAL_KEY, JSON.stringify(reports));
+    }
+
+    function loadLocal() {
+      try {
+        const raw = localStorage.getItem(LOCAL_KEY);
+        reports = raw ? JSON.parse(raw) : [];
+      } catch {
+        reports = [];
+      }
+    }
+
+    function formatTime(iso) {
+      if (!iso) return "";
+      const d = new Date(iso);
+      return d.toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" });
+    }
+
+    function setCloudStatus(live, text) {
+      isCloudConnected = live;
+      statusDot.classList.toggle("live", live);
+      statusText.textContent = text;
+    }
+
+    function render() {
+      const q = searchInput.value.trim().toLowerCase();
+      const op = operatorFilter.value;
+
+      const filtered = reports
+        .filter((r) => {
+          if (currentTab !== "all" && r.status !== currentTab) return false;
+          if (op && r.operator !== op) return false;
+          if (q) {
+            const hay = `${r.line_number} ${r.operator || ""} ${r.note || ""}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        })
+        .sort((a, b) => new Date(b.updated_at || b.reported_at) - new Date(a.updated_at || a.reported_at));
+
+      if (!filtered.length) {
+        feedEl.innerHTML = `
+          <div class="empty">
+            <div style="font-size:1.1rem;font-weight:700;margin-bottom:6px;">אין דיווחים פעילים כרגע</div>
+            <div>האפליקציה מציגה רק דיווחים אמיתיים של משתמשים. לחץ על "דווח פקח על קו" כדי להוסיף דיווח.</div>
+          </div>`;
+        return;
+      }
+
+      feedEl.innerHTML = filtered.map((r) => `
+        <article class="card">
+          <div class="card-head">
+            <div style="display:flex;align-items:center;gap:10px;">
+              <span class="line-badge">קו ${escapeHtml(r.line_number)}</span>
+              ${r.operator ? `<span style="color:var(--muted);font-size:0.9rem;">${escapeHtml(r.operator)}</span>` : ""}
+            </div>
+            <span class="status-tag ${r.status === "active" ? "status-active" : "status-left"}">
+              ${r.status === "active" ? "פקח על הקו" : `ירד ב-${formatTime(r.left_at || r.updated_at)}`}
+            </span>
+          </div>
+          ${r.note ? `<div style="font-size:0.94rem;">${escapeHtml(r.note)}</div>` : ""}
+          <div class="meta">
+            <span>דווח: ${formatTime(r.reported_at)}</span>
+            <span>עודכן: ${formatTime(r.updated_at || r.reported_at)}</span>
+            <span>אימותים: ${r.verifications || 1}</span>
+          </div>
+          <div class="actions">
+            <button class="success" type="button" onclick="verifyReport('${r.id}')">✓ עדיין על הקו</button>
+            ${r.status === "active"
+              ? `<button class="danger" type="button" onclick="markLeft('${r.id}')">הפקח ירד</button>`
+              : `<button type="button" onclick="reopenReport('${r.id}')">חזר לקו</button>`}
+          </div>
+        </article>
+      `).join("");
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    async function initSupabase() {
+      loadLocal();
+      render();
+
+      if (!window.supabase || !SUPABASE_URL.startsWith("http") || !SUPABASE_ANON_KEY) {
+        setCloudStatus(false, "מצב מקומי (ללא ענן)");
+        return;
+      }
+
+      try {
+        supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        const { data, error } = await supabaseClient
+          .from("reports")
+          .select("*")
+          .order("updated_at", { ascending: false })
+          .limit(100);
+
+        if (error) throw error;
+
+        reports = data || [];
+        saveLocal();
+        render();
+        setCloudStatus(true, "מחובר לענן בזמן אמת");
+
+        supabaseClient
+          .channel("reports-realtime")
+          .on("postgres_changes", { event: "*", schema: "public", table: "reports" }, (payload) => {
+            if (payload.eventType === "INSERT") {
+              if (!reports.some((x) => x.id === payload.new.id)) {
+                reports.unshift(payload.new);
+              }
+            } else if (payload.eventType === "UPDATE") {
+              reports = reports.map((x) => (x.id === payload.new.id ? payload.new : x));
+            } else if (payload.eventType === "DELETE") {
+              reports = reports.filter((x) => x.id !== payload.old.id);
+            }
+            saveLocal();
+            render();
+          })
+          .subscribe();
+      } catch (err) {
+        console.error(err);
+        setCloudStatus(false, "מצב מקומי (שגיאת ענן)");
+      }
+    }
+
+    async function createReport(lineNumber, operator, note) {
+      const now = new Date().toISOString();
+      const payload = {
+        line_number: lineNumber.trim(),
+        operator: operator || "",
+        status: "active",
+        reported_at: now,
+        updated_at: now,
+        verifications: 1,
+        lat: userCoords ? userCoords.lat : null,
+        lng: userCoords ? userCoords.lng : null,
+        note: (note || "").trim()
+      };
+
+      if (isCloudConnected && supabaseClient) {
+        const { data, error } = await supabaseClient.from("reports").insert([payload]).select().single();
+        if (error) {
+          showToast("שגיאה בשליחת הדיווח לענן");
+          return;
+        }
+        if (data && !reports.some((x) => x.id === data.id)) {
+          reports.unshift(data);
+          saveLocal();
+          render();
+        }
+        showToast(`דווח פקח על קו ${payload.line_number}`);
+        return;
+      }
+
+      payload.id = crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
+      reports.unshift(payload);
+      saveLocal();
+      render();
+      showToast(`נשמר מקומית לקו ${payload.line_number}`);
+    }
+
+    window.verifyReport = async function(id) {
+      const target = reports.find((r) => r.id === id);
+      if (!target) return;
+      const nextCount = (target.verifications || 1) + 1;
+      const now = new Date().toISOString();
+
+      if (isCloudConnected && supabaseClient) {
+        const { error } = await supabaseClient
+          .from("reports")
+          .update({ verifications: nextCount, updated_at: now })
+          .eq("id", id);
+        if (error) {
+          showToast("שגיאה בעדכון אימות");
+          return;
+        }
+      }
+
+      target.verifications = nextCount;
+      target.updated_at = now;
+      saveLocal();
+      render();
+      showToast("האימות עודכן");
+    };
+
+    window.markLeft = async function(id) {
+      const target = reports.find((r) => r.id === id);
+      if (!target) return;
+      const now = new Date().toISOString();
+
+      if (isCloudConnected && supabaseClient) {
+        const { error } = await supabaseClient
+          .from("reports")
+          .update({ status: "left", left_at: now, updated_at: now })
+          .eq("id", id);
+        if (error) {
+          showToast("שגיאה בעדכון הירידה");
+          return;
+        }
+      }
+
+      target.status = "left";
+      target.left_at = now;
+      target.updated_at = now;
+      saveLocal();
+      render();
+      showToast("סומן שהפקח ירד");
+    };
+
+    window.reopenReport = async function(id) {
+      const target = reports.find((r) => r.id === id);
+      if (!target) return;
+      const now = new Date().toISOString();
+
+      if (isCloudConnected && supabaseClient) {
+        const { error } = await supabaseClient
+          .from("reports")
+          .update({ status: "active", left_at: null, updated_at: now })
+          .eq("id", id);
+        if (error) {
+          showToast("שגיאה בעדכון הסטטוס");
+          return;
+        }
+      }
+
+      target.status = "active";
+      target.left_at = null;
+      target.updated_at = now;
+      saveLocal();
+      render();
+      showToast("עודכן שהפקח שוב על הקו");
+    };
+
+    async function fetchNearbyRoutes(targetChipsEl, targetTitleEl, fillInput) {
+      if (!navigator.geolocation) {
+        showToast("הדפדפן לא תומך באיתור מיקום");
+        return;
+      }
+
+      targetChipsEl.innerHTML = "<span style='color:var(--muted);font-size:0.85rem;'>מחפש תחנות וקווים קרובים...</span>";
+      if (targetTitleEl) targetTitleEl.textContent = "מחפש קווים קרובים...";
+
+      navigator.geolocation.getCurrentPosition(async (pos) => {
+        const { latitude: lat, longitude: lng } = pos.coords;
+        userCoords = { lat, lng };
+
+        const query = `
+          [out:json][timeout:12];
+          (
+            relation["route"="bus"](around:500,${lat},${lng});
+          );
+          out tags;
+        `;
+
+        try {
+          const res = await fetch("https://overpass-api.de/api/interpreter", {
+            method: "POST",
+            body: query
+          });
+          const json = await res.json();
+          const refs = [...new Set(
+            (json.elements || [])
+              .map((el) => el.tags && el.tags.ref)
+              .filter(Boolean)
+          )].slice(0, 12);
+
+          if (!refs.length) {
+            if (targetTitleEl) targetTitleEl.textContent = "לא נמצאו קווים ב-500 מטר ב-OSM";
+            targetChipsEl.innerHTML = "<span style='color:var(--muted);font-size:0.85rem;'>אפשר להזין מספר קו ידנית.</span>";
+            return;
+          }
+
+          if (targetTitleEl) targetTitleEl.textContent = "קווים קרובים למיקום שלך (לחץ לבחירה):";
+          targetChipsEl.innerHTML = refs.map((ref) =>
+            `<button type="button" class="chip" data-ref="${escapeHtml(ref)}">קו ${escapeHtml(ref)}</button>`
+          ).join("");
+
+          targetChipsEl.querySelectorAll(".chip").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              const ref = btn.dataset.ref;
+              if (fillInput) {
+                document.getElementById("lineInput").value = ref;
+                showToast(`נבחר קו ${ref}`);
+              } else {
+                searchInput.value = ref;
+                document.getElementById("nearbyBox").classList.remove("open");
+                render();
+              }
+            });
+          });
+        } catch {
+          if (targetTitleEl) targetTitleEl.textContent = "שגיאה בשליפת קווים מ-Overpass";
+          targetChipsEl.innerHTML = "";
+        }
+      }, () => {
+        showToast("לא התקבלה הרשאת מיקום");
+        targetChipsEl.innerHTML = "";
+      }, { enableHighAccuracy: true, timeout: 10000 });
+    }
+
+    document.querySelectorAll(".tab").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
+        tab.classList.add("active");
+        currentTab = tab.dataset.tab;
+        render();
+      });
+    });
+
+    searchInput.addEventListener("input", render);
+    operatorFilter.addEventListener("change", render);
+
+    document.getElementById("openReportBtn").addEventListener("click", () => reportModal.classList.add("open"));
+    document.getElementById("closeModalBtn").addEventListener("click", () => reportModal.classList.remove("open"));
+    reportModal.addEventListener("click", (e) => {
+      if (e.target === reportModal) reportModal.classList.remove("open");
+    });
+
+    document.getElementById("reportForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const lineVal = document.getElementById("lineInput").value.trim();
+      const opVal = document.getElementById("operatorInput").value;
+      const noteVal = document.getElementById("noteInput").value;
+      if (!lineVal) return;
+
+      await createReport(lineVal, opVal, noteVal);
+      e.target.reset();
+      document.getElementById("modalNearbyChips").innerHTML = "";
+      reportModal.classList.remove("open");
+    });
+
+    document.getElementById("findNearbyBtn").addEventListener("click", () => {
+      document.getElementById("nearbyBox").classList.add("open");
+      fetchNearbyRoutes(
+        document.getElementById("nearbyChips"),
+        document.getElementById("nearbyTitle"),
+        false
+      );
+    });
+
+    document.getElementById("closeNearbyBtn").addEventListener("click", () => {
+      document.getElementById("nearbyBox").classList.remove("open");
+    });
+
+    document.getElementById("modalNearbyBtn").addEventListener("click", () => {
+      fetchNearbyRoutes(document.getElementById("modalNearbyChips"), null, true);
+    });
+
+    initSupabase();
+  </script>
+</body>
+</html>
